@@ -272,6 +272,19 @@ safe-outputs:
     max: 1
     target: "*"
 model: copilot/gpt-6-luna
+# review_with_sol calls gpt-6.2-sol through the AWF proxy. Under max-ai-credits the proxy admits a model other
+# than the configured one only with verified pricing, and gh-aw adds operator pricing for the configured model
+# only, so the review was rejected with HTTP 400. Per-token USD, from the Copilot proxy's reported default tier.
+models:
+  providers:
+    github-copilot:
+      models:
+        gpt-6.2-sol:
+          cost:
+            input: "2e-06"
+            output: "1e-05"
+            cache_read: "1e-07"
+            cache_write: "2.5e-06"
 engine:
   id: pi
   version: "1.5.0"
@@ -379,10 +392,17 @@ steps:
           if (/connection|network|fetch failed/i.test(message)) return "transport";
           return "review_error";
         };
-        const rejectReview = (category, stopReason = "unknown") => {
+        // AWF proxy rejections carry a machine code such as unknown_model_ai_credits; log only that identifier.
+        const proxyCode = (error) => {
+          const message = typeof error === "string" ? error : typeof error?.message === "string" ? error.message : "";
+          const match = /"(?:type|code)"\s*:\s*"([a-z][a-z0-9_]{2,63})"/.exec(message);
+          return match ? match[1] : undefined;
+        };
+        const rejectReview = (category, stopReason = "unknown", error = undefined) => {
           const safeStop = ["stop", "length", "toolUse", "error", "aborted"].includes(stopReason) ? stopReason : "unknown";
+          const code = proxyCode(error);
           // Never log exception bodies, prompts, credentials, headers or endpoints.
-          console.error(`[sol-review] ${JSON.stringify({ model: reviewModel, category, stop_reason: safeStop })}`);
+          console.error(`[sol-review] ${JSON.stringify({ model: reviewModel, category, stop_reason: safeStop, ...(code ? { proxy_code: code } : {}) })}`);
           return failure(`Sol review did not complete (${category}); retain needs-triage instead of relying on a partial answer.`);
         };
 
@@ -446,7 +466,7 @@ steps:
               const response = await Promise.race([stream.result(), expired]);
               if (controller.signal.aborted) return rejectReview("aborted", "aborted");
               if (response?.stopReason !== "stop")
-                return rejectReview(errorCategory(response?.errorMessage, response?.stopReason), response?.stopReason);
+                return rejectReview(errorCategory(response?.errorMessage, response?.stopReason), response?.stopReason, response?.errorMessage);
 
               if (!Array.isArray(response.content) || response.content.some((part) =>
                   !part || typeof part !== "object" || (part.type === "text" && typeof part.text !== "string")))
@@ -456,7 +476,7 @@ steps:
                 return rejectReview("empty_opinion", "stop");
               return { content: [{ type: "text", text: `GPT-6 Sol second opinion (advisory only):\n${opinion.slice(0, 6000)}` }] };
             } catch (error) {
-              return rejectReview(errorCategory(error), controller.signal.aborted ? "aborted" : "error");
+              return rejectReview(errorCategory(error), controller.signal.aborted ? "aborted" : "error", error);
             } finally {
               clearTimeout(deadline);
               signal?.removeEventListener("abort", abort);
