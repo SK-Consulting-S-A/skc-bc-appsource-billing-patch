@@ -835,7 +835,8 @@ Research until you can explain from source how the current code behaves for ever
 Before you keep an open question or ask the reporter anything, sort each candidate question:
 
 - **Code fact**: answerable from the current AL source, such as what an object or procedure does, whether a document or record is created or posted, which fields or actions exist, or which error paths apply. Resolve it yourself and cite the file and approximate line. Never ask the reporter to confirm something the source shows.
-- **Decision**: new behaviour, business rules, scope, or preferences that the code cannot settle. Only decisions may be asked.
+- **Decision with a safe default**: new behaviour or scope where the request, the standard being implemented (for example an XSD or a documented API contract), Business Central conventions, or the existing code in this app point to one reasonable choice, and a wrong choice is cheap to correct in review. Do **not** ask it. Choose that default, state why in one line, and record it under **Assumed defaults** in the context block (Step 3) so the reporter can still object. Examples: validate every field the referenced standard constrains, reuse the app's existing error and message pattern, block a whole bulk operation when any line is invalid and list every invalid line.
+- **Blocking decision**: new behaviour, business rules, scope, or preferences where the evidence supports several materially different outcomes, or a wrong choice would mean rework, data loss, a security or permission change, a legal or financial risk, or an external dependency. Only blocking decisions may be asked.
 
 When the reporter hedges ("I believe", "I think", "probably"), check the statement against the source and record whether it is confirmed, contradicted, or not determinable. If a code fact stays undetermined after searching, you may ask it, but state what you searched.
 
@@ -887,9 +888,13 @@ Using what you found in step 2, rewrite the issue body to make it implementation
 - [ ] <Criterion 2>
 - [ ] Compiles with zero errors and zero AppSourceCop/LinterCop violations
 
+**Assumed defaults:**
+
+- <Each decision settled with a safe default (Step 2b) and the one-line reason, or "None">
+
 **Open questions:**
 
-- <Decisions the source cannot settle (Step 2b), or "None">
+- <Blocking decisions the source cannot settle (Step 2b), or "None">
 ```
 
 - If the issue was too brief (e.g. one-line description), fill in the "What needs to change" and "Acceptance Criteria" sections with your best interpretation based on the source context, and add a note: `> ⚠️ Description was brief — the above is inferred from source. Reporter should confirm.`
@@ -967,7 +972,7 @@ Evaluate whether the issue (after enrichment) is ready for automatic AL code imp
 - The issue type is `Feature` or `Bug`
 - The enriched issue body has a **clear, unambiguous description** of what needs to be done
 - The expected behaviour or desired outcome is explicitly described (either by the reporter or filled in by step 3)
-- There are no open questions that require human input before work can begin
+- There are no open questions that require human input before work can begin (assumed defaults listed under **Assumed defaults** in the issue body are not open questions)
 - The issue does not depend on external decisions (e.g., licensing, business approval, design sign-off)
 - The issue is not marked `needs-triage`, `question`, or `wontfix`
 
@@ -989,7 +994,7 @@ So on a BC-sourced issue the context block you write in step 3 is the technical 
 
 - Give **Affected Object** and **Related Procedure / Action** real values. If the source research in step 2 found nothing, say so explicitly and list what you searched, rather than leaving a placeholder — on these issues an unknown object means a human has to do the analysis, which is worth saying out loud.
 - Write **Acceptance Criteria** that a reviewer can check against the functional specification, one criterion per behaviour the customer asked for.
-- Record anything the functional specification does not settle under a `**Open questions:**` list. Do not invent behaviour to fill a gap; an open question sent back is cheaper than code built on a guess.
+- Record anything the functional specification does not settle under a `**Open questions:**` list. Do not invent behaviour to fill a gap; an open question sent back is cheaper than code built on a guess. The **Assumed defaults** rule in Step 2b does not apply to these issues: a human approved the functional wording, so every unsettled decision stays an open question.
 
 Business Central owns the functional approval. GitHub owns the **technical** approval, and that is recorded by the `skc-tech-approved` label, which only a human applies after reading the specification you wrote.
 
@@ -1022,9 +1027,10 @@ Post every acknowledgement through `post_triage_comment` (at most one call per r
 2. The classification applied.
 3. If the issue type is **Bug**: ask for BC version and steps to reproduce if still missing after enrichment.
 4. If `ready-to-implement` was applied: mention that it is queued for automatic implementation and a PR will be opened shortly.
-5. If `ready-to-implement` was **not** applied: state exactly what is still missing. Ask only decisions, or code facts you could not determine together with what you searched (Step 2b).
-6. If the description was inferred from source (brief original): mention this and ask the reporter to confirm the interpretation in the issue body.
-7. A note that the AL-Go CI pipeline will validate any proposed fix.
+5. If `ready-to-implement` was **not** applied: state exactly what is still missing. Ask only blocking decisions, or code facts you could not determine together with what you searched (Step 2b).
+6. If any **Assumed defaults** were recorded: list them briefly and say the reporter can reply to override any of them before implementation.
+7. If the description was inferred from source (brief original): mention this and ask the reporter to confirm the interpretation in the issue body.
+8. A note that the AL-Go CI pipeline will validate any proposed fix.
 
 **If `AL_ISSUE_TRIAGE_ACTION` is `reopened`** (issue was previously closed and is now re-opened), use this comment template instead:
 

@@ -109,7 +109,8 @@ function piArguments(modelId, runnerTemp, originalDir) {
         extensions.push(solReview);
     }
 
-    return ['--print', '--mode', 'json', '--no-session', '--model', `aw-gateway/${modelId}`,
+    // Triage reasoning level; the default (medium) left questions the source could answer.
+    return ['--print', '--mode', 'json', '--no-session', '--model', `aw-gateway/${modelId}`, '--thinking', 'xhigh',
         ...extensions.flatMap(extension => ['--extension', extension])];
 }
 
