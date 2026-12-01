@@ -41,7 +41,7 @@ safe-outputs:
   remove-labels:
     max: 1
     target: "${{ github.event.inputs.issue_number }}"
-    allowed: [question]
+    allowed: [question, needs-triage]
   set-issue-type:
     max: 1
     target: "*"

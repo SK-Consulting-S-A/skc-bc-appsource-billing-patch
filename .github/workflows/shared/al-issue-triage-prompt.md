@@ -32,7 +32,7 @@ Trusted dispatch inputs (resolved by GitHub Actions, not supplied by the issue):
    - `update-issue` → always set `issue_number: $AL_ISSUE_TRIAGE_ISSUE_NUMBER`
    - `add-labels` → always set `item_number: $AL_ISSUE_TRIAGE_ISSUE_NUMBER`
 
-- `remove-labels` → only `question`, with the target fixed to the trusted dispatch issue number
+- `remove-labels` → only `question` and `needs-triage` (both in one call when both apply), with the target fixed to the trusted dispatch issue number
 - `set_issue_field` → always set `issue_number: $AL_ISSUE_TRIAGE_ISSUE_NUMBER`
 - `set_issue_type` → always set `issue_number: $AL_ISSUE_TRIAGE_ISSUE_NUMBER`
 - `post_triage_comment` → the target is fixed to the trusted dispatch issue number; set only `kind` and `body`
@@ -175,7 +175,13 @@ Using what you found in step 2, rewrite the issue body to make it implementation
 
 - If the issue was too brief (e.g. one-line description), fill in the "What needs to change" and "Acceptance Criteria" sections with your best interpretation based on the source context, and add a note: `> ⚠️ Description was brief — the above is inferred from source. Reporter should confirm.`
 - If no source was found, still add the structured section but leave "Affected Object" as `Unknown — please provide the AL page or codeunit name`.
-- Update the issue body with this enriched version using the `update-issue` safe output tool, always setting `issue_number: $AL_ISSUE_TRIAGE_ISSUE_NUMBER` explicitly.
+- Update the issue body with this enriched version using the `update-issue` safe output tool, always setting `issue_number: $AL_ISSUE_TRIAGE_ISSUE_NUMBER` explicitly. The body is long Markdown, so do not pass it as an inline single-quoted argument (an apostrophe ends the shell quote). Send the JSON object on stdin with a quoted heredoc, which the shell does not expand, and escape only what JSON requires (`\n`, `\"`, `\\`):
+
+  ```bash
+  safeoutputs update_issue . <<'JSON'
+  {"issue_number": 123, "body": "...JSON-escaped Markdown..."}
+  JSON
+  ```
 
 ---
 
@@ -219,7 +225,7 @@ Type is a structured GitHub issue type, not a label. Call `set_issue_type` once:
 - `question` – awaiting information from the reporter, not a generic issue type or tooling-failure label
 - `security` – potential security concern
 
-Keep/apply `needs-triage` until triage completes. When a reporter reply is required, apply both `question` and `needs-triage`. Once the reply resolves the missing information, remove only `question` using the scoped `remove-labels` safe output. Never remove `needs-triage`, approval, dispute, stuck, or legacy labels via that output. Do not use label replacement to bypass readiness or human approval.
+Keep/apply `needs-triage` until triage completes. When a reporter reply is required, apply both `question` and `needs-triage`. Once the reply resolves the missing information, remove `question` using the scoped `remove-labels` safe output. Remove `needs-triage` with that same output only when the verdict is **complete**: the issue and source were read, any required Sol review succeeded (or none was required), there are no open questions (assumed defaults are not open questions), the issue type, `Priority` and `Effort` are set in this run, and the run is not degraded. In every other case keep it. Never remove approval, dispute, stuck, or legacy labels via that output. Do not use label replacement to bypass readiness or human approval.
 
 Do **not** add `bug` or `enhancement` labels — they are superseded by the issue type.
 
@@ -250,7 +256,7 @@ Evaluate whether the issue (after enrichment) is ready for automatic AL code imp
 - The expected behaviour or desired outcome is explicitly described (either by the reporter or filled in by step 3)
 - There are no open questions that require human input before work can begin (assumed defaults listed under **Assumed defaults** in the issue body are not open questions)
 - The issue does not depend on external decisions (e.g., licensing, business approval, design sign-off)
-- The issue is not marked `needs-triage`, `question`, or `wontfix`
+- The issue is not marked `question` or `wontfix`, and `needs-triage` is either absent or removed in this run because the verdict is complete (Step 5)
 
 If **all** criteria are met, apply `ready-to-implement` (only if it exists as a label in the repository).
 
