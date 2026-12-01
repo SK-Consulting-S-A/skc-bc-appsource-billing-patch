@@ -265,7 +265,7 @@ safe-outputs:
   update-issue:
     max: 1
     target: "*"
-model: copilot/gpt-6-sol
+model: copilot/gpt-6.2-sol
 engine:
   id: pi
   version: "1.5.0"

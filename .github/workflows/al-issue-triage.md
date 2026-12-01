@@ -365,7 +365,7 @@ steps:
       export default function registerSolReview(pi) {
         let consulted = false;
         const failure = (text) => ({ content: [{ type: "text", text }], isError: true });
-        const reviewModel = "gpt-6.1-sol";
+        const reviewModel = "gpt-6.2-sol";
         const errorCategory = (error, stopReason) => {
           if (stopReason === "length") return "token_limit";
           if (stopReason === "toolUse") return "unexpected_tool_call";
@@ -403,9 +403,10 @@ steps:
               return rejectReview("invalid_input");
 
             const gatewayLuna = ctx.modelRegistry.find("aw-gateway", "gpt-6-luna");
-            // Prefer current catalog metadata. Older pinned SDKs may still publish
-            // the legacy ID; use its limits only, never its obsolete wire model ID.
+            // Prefer current catalog metadata. Pinned SDKs may only publish older
+            // Sol IDs; use their limits only, never their obsolete wire model IDs.
             const solCatalog = ctx.modelRegistry.find("github-copilot", reviewModel) ||
+              ctx.modelRegistry.find("github-copilot", "gpt-6.1-sol") ||
               ctx.modelRegistry.find("github-copilot", "gpt-6-sol");
             if (!gatewayLuna || !solCatalog)
               return rejectReview("model_unavailable");
