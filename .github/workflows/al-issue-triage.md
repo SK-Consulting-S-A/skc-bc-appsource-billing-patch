@@ -392,11 +392,12 @@ steps:
           if (/connection|network|fetch failed/i.test(message)) return "transport";
           return "review_error";
         };
-        // AWF proxy rejections carry a machine code such as unknown_model_ai_credits; log only that identifier.
+        // AWF proxy rejections carry a machine code such as unsupported_reasoning_effort; log only that
+        // identifier, preferring the specific code over the generic error type.
         const proxyCode = (error) => {
           const message = typeof error === "string" ? error : typeof error?.message === "string" ? error.message : "";
-          const match = /"(?:type|code)"\s*:\s*"([a-z][a-z0-9_]{2,63})"/.exec(message);
-          return match ? match[1] : undefined;
+          const field = (name) => new RegExp(`"${name}"\\s*:\\s*"([a-z][a-z0-9_]{2,63})"`).exec(message)?.[1];
+          return field("code") || field("type");
         };
         const rejectReview = (category, stopReason = "unknown", error = undefined) => {
           const safeStop = ["stop", "length", "toolUse", "error", "aborted"].includes(stopReason) ? stopReason : "unknown";
@@ -446,6 +447,10 @@ steps:
               cost: solCatalog.cost,
               contextWindow: solCatalog.contextWindow,
               maxTokens: solCatalog.maxTokens,
+              // Luna maps "off" to reasoning.effort "none", which Sol rejects (AWF proxy:
+              // unsupported_reasoning_effort). With off: null Pi sends no effort for this
+              // effort-less request, so Sol uses its own default.
+              thinkingLevelMap: { ...(solCatalog.thinkingLevelMap || {}), off: null },
             };
             const controller = new AbortController();
             const abort = () => controller.abort();
