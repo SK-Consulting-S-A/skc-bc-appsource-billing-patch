@@ -8,7 +8,7 @@ A comprehensive bugfixing and enhancement app for Microsoft Subscription Billing
 
 ## Requirements
 
-- Microsoft Dynamics 365 Business Central (v27.0+)
+- Microsoft Dynamics 365 Business Central online (v28.0+)
 - [Subscription Billing](https://appsource.microsoft.com/en-us/product/dynamics-365-business-central/PUBID.microsoftdynsmb%7CAID.sub-billing%7CPAPPID.3099ffc7-4cf7-4df6-9b96-7e4bc2bb587c) by Microsoft
 
 ## Features
@@ -41,6 +41,18 @@ Generates pro-rata billing lines for mid-period quantity changes so customers ar
 - Blocks regular billing proposals until interim changes are processed
 - Tracks interim billing status (billed flag, document number, dates) on the quantity history
 - Available via **Create Interim Billing** action on the Customer Contract page
+- The window is priced against the latest invoiced period that still nets to a charge, and stops before a later period that is already invoiced, so a renewal is never billed twice
+- Changes dated on or after the next billing date are left to the regular billing run instead of blocking proposals
+- Interim lines carry their own billing template, and deleting them does not reset Next Billing Date
+
+### Cancel and Credit Memo Handling
+
+Keeps billing dates and deferrals consistent when Recurring Billing invoices are cancelled or credited.
+
+- **Cancel keeps covered periods** — cancelling or correcting a Recurring Billing invoice only moves Next Billing Date back as far as no other posted invoice still bills the period. Fully credited periods do not count as billed. When nothing else covers the period, the user is asked whether to bill it again
+- **Credit memos against deferred invoices** — when Subscription Billing releases an invoice's contract deferrals for a corrective credit memo, the credit memo line posts to the contract deferral account, so revenue is not reversed twice
+- **Billed-through date** — fully credited periods are ignored when Next Billing Date is derived from the billing archive
+- **Credit matching** — a public, read-only codeunit (`SubCreditMatch085SKC`) tells which subscriptions of a posted invoice a posted credit memo credits in full
 
 ### Expiring Subscription Cues
 
@@ -171,6 +183,11 @@ Seventeen OData v4 API pages under `skconsulting/subscriptionBilling/v1.0` for e
 | `dynamicDeferralLines` | Deferral Line | Read-only |
 | `dynamicDeferralAnalyses` | Dynamic Deferral Analysis | Read-only |
 | `dynamicDeferralTools` | Subscription Contract Setup | Actions only |
+| `postedContractInvoices` | Sales Invoice Header (Recurring Billing) | Read-only, `cancelWithRebill` action |
+
+`postedContractInvoices({id})/Microsoft.NAV.cancelWithRebill` cancels a posted
+Recurring Billing invoice. The body `{ "rebillCancelledPeriod": true | false }`
+decides, without a dialog, whether a period no other invoice covers is billed again.
 
 `dynamicDeferralTools` exposes three bound actions. Each returns a run
 identifier in `lastRunId`; read the detail from `dynamicDeferralAnalyses`.
@@ -180,6 +197,16 @@ identifier in `lastRunId`; read the detail from `dynamicDeferralAnalyses`.
 | `simulateSchedule` | `billingFrom`, `billingTo`, `totalAmount`, `currencyCode` | Calculates a schedule without touching a document |
 | `rebuildDocument` | `isSales`, `documentType`, `documentNo` | Rebuilds the dynamic schedules on one draft document |
 | `auditDeferrals` | `fromDate`, `toDate`, `documentNoFilter` | Compares posted schedules against their line totals |
+
+### Setup
+
+Everything that changes posting behaviour is off until you switch it on in
+**Subscription Contract Setup**:
+
+- **Enable Interim Billing** — turns on the quantity change history and interim billing
+- **Lock Calculation Base % at 100** — keeps Calculation Base % at 100 on subscription lines
+- **Default Deferral Method** — `Subscription Deferral` (standard behaviour) until you choose `Standard Dynamic`
+- **Customer / Vendor Dynamic Deferral Template** — fallback templates for the dynamic engine
 
 ### Permissions
 
