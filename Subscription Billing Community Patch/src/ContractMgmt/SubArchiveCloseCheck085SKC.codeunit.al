@@ -13,73 +13,17 @@ codeunit 70631067 SubArchiveCloseCheck085SKC
     Access = Internal;
 
     Permissions =
-        tabledata "Billing Line" = R,
-        tabledata "Billing Line Archive" = R,
-        tabledata "Cust. Sub. Contract Line" = RM,
-        tabledata "Subscription Header" = RM,
         tabledata "Subscription Line" = RM,
+        tabledata "Subscription Header" = RM,
+        tabledata "Billing Line Archive" = R,
+        tabledata "Billing Line" = R,
+        tabledata "Cust. Sub. Contract Line" = RM,
         tabledata "Vend. Sub. Contract Line" = RM;
 
     var
-        BatchCompletedTxt: Label 'Archive NBD fix completed. Fixed: %1, Closed: %2, Skipped: %3', Locked = true;
-        LineClosedTxt: Label 'Entry %1 auto-closed after NBD fix (End Date %2)', Locked = true;
         NbdFixedTxt: Label 'Entry %1: NBD corrected from %2 to %3 (billed through %4)', Locked = true;
-
-    /// <summary>
-    /// Counts how many lines would be fixed by FixArchiveCompletedLines.
-    /// Used for the role center cue.
-    /// </summary>
-    procedure CountFixableLines(): Integer
-    var
-        SubLine: Record "Subscription Line";
-        FixableCount: Integer;
-    begin
-        SubLine.SetRange(Closed, false);
-        SubLine.SetFilter("Next Billing Date", '<>%1', 0D);
-        SubLine.SetLoadFields("Entry No.", Closed, "Next Billing Date");
-        if not SubLine.FindSet() then
-            exit(0);
-
-        repeat
-            if IsArchiveFixable(SubLine) then
-                FixableCount += 1;
-        until SubLine.Next() = 0;
-
-        exit(FixableCount);
-    end;
-
-    /// <summary>
-    /// Batch: fixes the Next Billing Date on all lines where the archive
-    /// proves billing went further than the current NBD. For lines where
-    /// the fix satisfies the standard closing condition (End Date = NBD - 1),
-    /// closes them directly.
-    /// </summary>
-    procedure FixArchiveCompletedLines(): Integer
-    var
-        SubLine: Record "Subscription Line";
-        ClosedCount: Integer;
-        FixedCount: Integer;
-        SkippedCount: Integer;
-    begin
-        SubLine.SetRange(Closed, false);
-        SubLine.SetFilter("Next Billing Date", '<>%1', 0D);
-        if SubLine.FindSet(true) then
-            repeat
-                if FixNextBillingDate(SubLine) then begin
-                    FixedCount += 1;
-                    if TryCloseLine(SubLine) then
-                        ClosedCount += 1;
-                end else
-                    SkippedCount += 1;
-            until SubLine.Next() = 0;
-
-        Session.LogMessage('SKC-0070',
-            StrSubstNo(BatchCompletedTxt, FixedCount, ClosedCount, SkippedCount),
-            Verbosity::Normal, DataClassification::SystemMetadata, TelemetryScope::ExtensionPublisher,
-            'FixedCount', Format(FixedCount), 'ClosedCount', Format(ClosedCount));
-
-        exit(FixedCount);
-    end;
+        LineClosedTxt: Label 'Entry %1 auto-closed after NBD fix (End Date %2)', Locked = true;
+        BatchCompletedTxt: Label 'Archive NBD fix completed. Fixed: %1, Closed: %2, Skipped: %3', Locked = true;
 
     /// <summary>
     /// Returns the latest "Billing to" date from posted invoices in the
@@ -184,6 +128,62 @@ codeunit 70631067 SubArchiveCloseCheck085SKC
         exit(CorrectNBD > SubLine."Next Billing Date");
     end;
 
+    /// <summary>
+    /// Counts how many lines would be fixed by FixArchiveCompletedLines.
+    /// Used for the role center cue.
+    /// </summary>
+    procedure CountFixableLines(): Integer
+    var
+        SubLine: Record "Subscription Line";
+        FixableCount: Integer;
+    begin
+        SubLine.SetRange(Closed, false);
+        SubLine.SetFilter("Next Billing Date", '<>%1', 0D);
+        SubLine.SetLoadFields("Entry No.", Closed, "Next Billing Date");
+        if not SubLine.FindSet() then
+            exit(0);
+
+        repeat
+            if IsArchiveFixable(SubLine) then
+                FixableCount += 1;
+        until SubLine.Next() = 0;
+
+        exit(FixableCount);
+    end;
+
+    /// <summary>
+    /// Batch: fixes the Next Billing Date on all lines where the archive
+    /// proves billing went further than the current NBD. For lines where
+    /// the fix satisfies the standard closing condition (End Date = NBD - 1),
+    /// closes them directly.
+    /// </summary>
+    procedure FixArchiveCompletedLines(): Integer
+    var
+        SubLine: Record "Subscription Line";
+        FixedCount: Integer;
+        ClosedCount: Integer;
+        SkippedCount: Integer;
+    begin
+        SubLine.SetRange(Closed, false);
+        SubLine.SetFilter("Next Billing Date", '<>%1', 0D);
+        if SubLine.FindSet(true) then
+            repeat
+                if FixNextBillingDate(SubLine) then begin
+                    FixedCount += 1;
+                    if TryCloseLine(SubLine) then
+                        ClosedCount += 1;
+                end else
+                    SkippedCount += 1;
+            until SubLine.Next() = 0;
+
+        Session.LogMessage('SKC-0070',
+            StrSubstNo(BatchCompletedTxt, FixedCount, ClosedCount, SkippedCount),
+            Verbosity::Normal, DataClassification::SystemMetadata, TelemetryScope::ExtensionPublisher,
+            'FixedCount', Format(FixedCount), 'ClosedCount', Format(ClosedCount));
+
+        exit(FixedCount);
+    end;
+
     local procedure FixNextBillingDate(var SubLine: Record "Subscription Line"): Boolean
     var
         BillingLine: Record "Billing Line";
@@ -221,10 +221,10 @@ codeunit 70631067 SubArchiveCloseCheck085SKC
     /// </summary>
     local procedure TryCloseLine(var SubLine: Record "Subscription Line"): Boolean
     var
-        CustContractLine: Record "Cust. Sub. Contract Line";
         SubHeader: Record "Subscription Header";
-        SiblingLine: Record "Subscription Line";
+        CustContractLine: Record "Cust. Sub. Contract Line";
         VendContractLine: Record "Vend. Sub. Contract Line";
+        SiblingLine: Record "Subscription Line";
         AllClosed: Boolean;
     begin
         if SubLine."Subscription Line End Date" = 0D then
