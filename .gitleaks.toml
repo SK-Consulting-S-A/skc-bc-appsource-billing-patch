@@ -1,0 +1,8 @@
+# Extends the default gitleaks rules. Only content hashes in skill manifests synced into
+# .github/skills are allowlisted: they map file paths to SHA hashes and are not secrets.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Content hashes in synced skill deployment manifests"
+paths = ['''^\.github/skills/[^/]+/\.deployment-manifest\.json$''']
