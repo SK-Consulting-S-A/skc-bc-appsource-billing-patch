@@ -63,7 +63,7 @@ codeunit 70631066 SubAutoReopen085SKC
             LinkedCount += 1;
         until SubLine.Next() = 0;
 
-        Session.LogMessage('SKC-0060',
+        Session.LogMessage('SBP-0004',
             StrSubstNo(VendOrphansLinkedTxt, LinkedCount, ContractNo),
             Verbosity::Normal, DataClassification::SystemMetadata, TelemetryScope::ExtensionPublisher,
             'LinkedCount', Format(LinkedCount), 'ContractNo', ContractNo);
@@ -103,7 +103,7 @@ codeunit 70631066 SubAutoReopen085SKC
             end;
         until SubLine.Next() = 0;
 
-        Session.LogMessage('SKC-0052',
+        Session.LogMessage('SBP-0002',
             StrSubstNo(BatchCompletedTxt, ReopenedCount, SkippedCount),
             Verbosity::Normal, DataClassification::SystemMetadata, TelemetryScope::ExtensionPublisher,
             'ReopenedCount', Format(ReopenedCount), 'SkippedCount', Format(SkippedCount));
@@ -142,7 +142,7 @@ codeunit 70631066 SubAutoReopen085SKC
 
         OnAfterAutoReopenSubscriptionLine(SubLine);
 
-        Session.LogMessage('SKC-0051',
+        Session.LogMessage('SBP-0001',
             StrSubstNo(SubLineReopenedTxt, SubLine."Entry No.", TermUntilToRestore),
             Verbosity::Normal, DataClassification::SystemMetadata, TelemetryScope::ExtensionPublisher,
             'EntryNo', Format(SubLine."Entry No."), 'TermUntil', Format(TermUntilToRestore));
@@ -158,7 +158,7 @@ codeunit 70631066 SubAutoReopen085SKC
         ContractLine.Closed := false;
         ContractLine.Modify(false);
 
-        Session.LogMessage('SKC-0053',
+        Session.LogMessage('SBP-0003',
             StrSubstNo(ContractLineReopenedTxt, ContractLine."Subscription Contract No.", ContractLine."Line No."),
             Verbosity::Normal, DataClassification::SystemMetadata, TelemetryScope::ExtensionPublisher,
             'ContractNo', ContractLine."Subscription Contract No.", 'LineNo', Format(ContractLine."Line No."));

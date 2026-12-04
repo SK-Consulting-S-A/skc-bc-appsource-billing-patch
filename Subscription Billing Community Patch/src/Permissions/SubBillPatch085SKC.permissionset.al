@@ -15,7 +15,7 @@ permissionset 70631095 SubBillPatch085SKC
 
     Permissions =
         tabledata "Billing Line" = RIMD,
-        tabledata "Billing Line Archive" = RM,
+        tabledata "Billing Line Archive" = RIM,
         table BillingReadinessCue085SKC = X,
         tabledata BillingReadinessCue085SKC = RIMD,
         tabledata "Cust. Sub. Contract Deferral" = R,

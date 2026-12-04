@@ -44,6 +44,9 @@ Generates pro-rata billing lines for mid-period quantity changes so customers ar
 - The window is priced against the latest invoiced period that still nets to a charge, and stops before a later period that is already invoiced, so a renewal is never billed twice
 - Changes dated on or after the next billing date are left to the regular billing run instead of blocking proposals
 - Interim lines carry their own billing template, and deleting them does not reset Next Billing Date
+- Starting quantities, same-day corrections and changes that cancel out are not billed
+- Extensions can exclude rows (`OnBeforeIncludeQuantityChange`) or defer them (`OnBeforeCreateInterimBillingLine`)
+- `ProcessContractNo` and `CreateInterimDocuments` run without UI, return a result text and keep Next Billing Date
 
 ### Cancel and Credit Memo Handling
 
@@ -129,6 +132,10 @@ invoice transaction, so nothing recurring can be forgotten.
   method, start date, and period count that it overrides.
 - **Template resolution** — the line override first, then the invoicing item's
   default deferral template, then a customer or vendor fallback in setup.
+- **Merged billing lines** — a document line built from several unequal or
+  non-adjacent billing lines (for example an interim window and the regular
+  term) gets one schedule per billing line, summed by posting date, so period
+  amounts match what was billed for each period.
 - **Exact period geometry** — a partial first or last month is prorated by day,
   whole months in between are equal, and the final period absorbs the rounding
   so the schedule always totals the document line.
@@ -172,8 +179,8 @@ Seventeen OData v4 API pages under `skconsulting/subscriptionBilling/v1.0` for e
 | `subscriptionHeaders` | Subscription Header | Read / Modify (quantity, UoM, dates) |
 | `subscriptionBillingLines` | Billing Line (Customer) | Read-only |
 | `vendorBillingLines` | Billing Line (Vendor) | Read-only |
-| `customerBillingLineArchives` | Billing Line Archive (Customer) | Read-only |
-| `vendorBillingLineArchives` | Billing Line Archive (Vendor) | Read-only |
+| `customerBillingLineArchives` | Billing Line Archive (Customer) | Read / Modify |
+| `vendorBillingLineArchives` | Billing Line Archive (Vendor) | Read / Insert / Modify |
 | `customerSubscriptionContractDeferrals` | Cust. Sub. Contract Deferral | Read-only |
 | `subscriptionLineArchives` | Subscription Line Archive | Insert / Delete |
 | `importedSubscriptionLines` | Imported Subscription Line | Full CRUD |
@@ -207,6 +214,22 @@ Everything that changes posting behaviour is off until you switch it on in
 - **Lock Calculation Base % at 100** — keeps Calculation Base % at 100 on subscription lines
 - **Default Deferral Method** — `Subscription Deferral` (standard behaviour) until you choose `Standard Dynamic`
 - **Customer / Vendor Dynamic Deferral Template** — fallback templates for the dynamic engine
+- **Validate Billing Lines Against Contract** — marks open proposal lines Update Required when a subscription quantity changes
+
+### Telemetry
+
+Sent with `Session.LogMessage` (system metadata only) to the publisher's Application Insights resource:
+
+| Event ID | Meaning |
+|---|---|
+| SBP-0001 | Subscription line reopened by auto-renewal |
+| SBP-0002 | Auto-renewal batch completed |
+| SBP-0003 | Customer contract line reopened by auto-renewal |
+| SBP-0004 | Vendor subscription lines linked to their contract |
+| SBP-0005 | Archive Next Billing Date fix batch completed |
+| SBP-0006 | Next Billing Date corrected from the billing archive |
+| SBP-0007 | Subscription line closed after the archive fix |
+| SBP-0008 | Next Billing Date kept after a cancel or correction |
 
 ### Permissions
 

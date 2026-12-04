@@ -176,7 +176,7 @@ codeunit 70631067 SubArchiveCloseCheck085SKC
                     SkippedCount += 1;
             until SubLine.Next() = 0;
 
-        Session.LogMessage('SKC-0070',
+        Session.LogMessage('SBP-0005',
             StrSubstNo(BatchCompletedTxt, FixedCount, ClosedCount, SkippedCount),
             Verbosity::Normal, DataClassification::SystemMetadata, TelemetryScope::ExtensionPublisher,
             'FixedCount', Format(FixedCount), 'ClosedCount', Format(ClosedCount));
@@ -207,7 +207,7 @@ codeunit 70631067 SubArchiveCloseCheck085SKC
         SubLine."Next Billing Date" := NewNBD;
         SubLine.Modify(false);
 
-        Session.LogMessage('SKC-0071',
+        Session.LogMessage('SBP-0006',
             StrSubstNo(NbdFixedTxt, SubLine."Entry No.", OldNBD, NewNBD, BilledThrough),
             Verbosity::Normal, DataClassification::SystemMetadata, TelemetryScope::ExtensionPublisher,
             'EntryNo', Format(SubLine."Entry No."));
@@ -273,7 +273,7 @@ codeunit 70631067 SubArchiveCloseCheck085SKC
             end;
         end;
 
-        Session.LogMessage('SKC-0072',
+        Session.LogMessage('SBP-0007',
             StrSubstNo(LineClosedTxt, SubLine."Entry No.", SubLine."Subscription Line End Date"),
             Verbosity::Normal, DataClassification::SystemMetadata, TelemetryScope::ExtensionPublisher,
             'EntryNo', Format(SubLine."Entry No."));

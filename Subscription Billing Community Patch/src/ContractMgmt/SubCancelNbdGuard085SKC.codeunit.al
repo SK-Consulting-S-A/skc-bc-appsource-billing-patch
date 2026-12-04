@@ -572,7 +572,7 @@ codeunit 70631072 SubCancelNbdGuard085SKC
         SubscriptionLine."Next Billing Date" := NewDate;
         SubscriptionLine.Modify(false);
 
-        Session.LogMessage('SKC-0075',
+        Session.LogMessage('SBP-0008',
             StrSubstNo(NbdChangedTelemetryTxt, SubscriptionLine."Entry No.", OldDate, NewDate, InvoiceNo),
             Verbosity::Normal, DataClassification::SystemMetadata, TelemetryScope::ExtensionPublisher,
             'EntryNo', Format(SubscriptionLine."Entry No."), 'InvoiceNo', InvoiceNo);
