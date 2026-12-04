@@ -7,7 +7,7 @@ page 70631070 SubQuantityHistoryList085SKC
     SourceTable = SubQuantityHistory085SKC;
     Editable = false;
     InsertAllowed = false;
-    DeleteAllowed = false;
+    DeleteAllowed = true;
     ModifyAllowed = true;
 
     layout
@@ -79,9 +79,20 @@ page 70631070 SubQuantityHistoryList085SKC
         UpdateStyles();
     end;
 
+    trigger OnDeleteRecord(): Boolean
+    begin
+        if Rec.InterimBilled085SKC then
+            exit(Confirm(DeleteBilledQst, false, Rec.SubscriptionHeaderNo085SKC, Rec.InterimDocNo085SKC));
+        if Rec.BillingLineEntryNo085SKC <> 0 then
+            exit(Confirm(DeleteLinkedQst, false, Rec.SubscriptionHeaderNo085SKC));
+        exit(true);
+    end;
+
     var
         DeltaStyle: Text;
         BilledStyle: Text;
+        DeleteBilledQst: Label 'The quantity change on subscription %1 was billed by interim document %2. Deleting the history row does not change that document. Do you want to delete it anyway?', Comment = '%1 = Subscription No., %2 = Interim document No.';
+        DeleteLinkedQst: Label 'The quantity change on subscription %1 is already on an open interim billing line. Deleting the history row leaves that billing line in place. Do you want to delete it anyway?', Comment = '%1 = Subscription No.';
 
     local procedure UpdateStyles()
     begin

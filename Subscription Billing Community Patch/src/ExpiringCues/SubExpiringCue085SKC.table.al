@@ -36,6 +36,18 @@ table 70631051 SubExpiringCue085SKC
             DataClassification = SystemMetadata;
             Editable = false;
         }
+        field(20; "Renewing within 30 Days"; Integer)
+        {
+            Caption = 'Renewing within 30 Days';
+            DataClassification = SystemMetadata;
+            Editable = false;
+        }
+        field(21; "Renewing within 90 Days"; Integer)
+        {
+            Caption = 'Renewing within 90 Days';
+            DataClassification = SystemMetadata;
+            Editable = false;
+        }
     }
 
     keys

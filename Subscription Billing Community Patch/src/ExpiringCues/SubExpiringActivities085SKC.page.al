@@ -61,6 +61,33 @@ page 70631073 SubExpiringActivities085SKC
                     end;
                 }
             }
+            cuegroup(RenewingSubscriptions)
+            {
+                Caption = 'Subscriptions Renewing';
+
+                field(Renewing30; Rec."Renewing within 30 Days")
+                {
+                    ApplicationArea = All;
+                    Caption = 'Renewing in 30 Days';
+                    ToolTip = 'Number of active auto-renewal customer subscription lines whose cancellation deadline falls within the next 30 days. Review these to decide whether to cancel before the renewal takes effect.';
+
+                    trigger OnDrillDown()
+                    begin
+                        DrillDownRenewing(30);
+                    end;
+                }
+                field(Renewing90; Rec."Renewing within 90 Days")
+                {
+                    ApplicationArea = All;
+                    Caption = 'Renewing in 90 Days';
+                    ToolTip = 'Number of active auto-renewal customer subscription lines whose cancellation deadline falls within the next 90 days.';
+
+                    trigger OnDrillDown()
+                    begin
+                        DrillDownRenewing(90);
+                    end;
+                }
+            }
         }
     }
 
@@ -104,7 +131,29 @@ page 70631073 SubExpiringActivities085SKC
 
         Rec."Archive-Completed Lines" := ArchiveCloseCheck.CountFixableLines();
 
+        SubLine.Reset();
+        SubLine.SetRange(Closed, false);
+        SubLine.SetRange(Partner, SubLine.Partner::Customer);
+        SubLine.SetRange(AutoRenewal085SKC, true);
+
+        SubLine.SetFilter("Cancellation Possible Until", '%1..%2', Today, CalcDate('<+30D>', Today));
+        Rec."Renewing within 30 Days" := SubLine.Count();
+
+        SubLine.SetFilter("Cancellation Possible Until", '%1..%2', Today, CalcDate('<+90D>', Today));
+        Rec."Renewing within 90 Days" := SubLine.Count();
+
         Rec.Modify();
+    end;
+
+    local procedure DrillDownRenewing(Days: Integer)
+    var
+        SubLine: Record "Subscription Line";
+    begin
+        SubLine.SetRange(Closed, false);
+        SubLine.SetRange(Partner, SubLine.Partner::Customer);
+        SubLine.SetRange(AutoRenewal085SKC, true);
+        SubLine.SetFilter("Cancellation Possible Until", '%1..%2', Today, CalcDate(StrSubstNo(DaysFormulaTok, Days), Today));
+        Page.Run(Page::SubExpiringSubLines085SKC, SubLine);
     end;
 
     local procedure DrillDownEndDatePassed()
