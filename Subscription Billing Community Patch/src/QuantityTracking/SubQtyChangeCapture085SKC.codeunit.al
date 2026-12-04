@@ -15,8 +15,11 @@ codeunit 70631065 SubQtyChangeCapture085SKC
         Setup: Record "Subscription Contract Setup";
         SubLine: Record "Subscription Line";
         QtyHistory: Record SubQuantityHistory085SKC;
+        InterimBillingMgmt: Codeunit InterimBillingMgmt085SKC;
     begin
         if Rec.Quantity = xRec.Quantity then
+            exit;
+        if not Setup.Get() then
             exit;
 
         // The standard module flags billing lines as needing an update whenever a
@@ -24,11 +27,15 @@ codeunit 70631065 SubQtyChangeCapture085SKC
         // covered even though it drives Service Object Quantity on the billing line and
         // Quantity on the resulting document line. Without this, an open proposal keeps a
         // stale quantity and no warning is raised.
-        MarkOpenBillingLinesUpdateRequired(Rec."No.");
+        if Setup.ValidateBilledVsContract085SKC then
+            MarkOpenBillingLinesUpdateRequired(Rec."No.");
 
-        if not Setup.Get() then
-            exit;
         if not Setup.EnableInterimBilling085SKC then
+            exit;
+
+        // A change that is put back on the same day before anyone billed it is not a
+        // quantity change. Dropping the open row avoids an interim invoice and a credit.
+        if InterimBillingMgmt.CollapseUnbilledReversal(Rec."No.", Rec.Quantity) then
             exit;
 
         QtyHistory.Init();

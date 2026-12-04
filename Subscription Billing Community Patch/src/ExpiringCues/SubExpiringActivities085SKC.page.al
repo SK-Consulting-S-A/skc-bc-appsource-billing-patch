@@ -4,9 +4,9 @@ using Microsoft.SubscriptionBilling;
 
 page 70631073 SubExpiringActivities085SKC
 {
+    Caption = 'Subscriptions Expiring';
     PageType = CardPart;
     SourceTable = SubExpiringCue085SKC;
-    Caption = 'Subscriptions Expiring';
 
     layout
     {
@@ -61,6 +61,33 @@ page 70631073 SubExpiringActivities085SKC
                     end;
                 }
             }
+            cuegroup(RenewingSubscriptions)
+            {
+                Caption = 'Subscriptions Renewing';
+
+                field(Renewing30; Rec."Renewing within 30 Days")
+                {
+                    ApplicationArea = All;
+                    Caption = 'Renewing in 30 Days';
+                    ToolTip = 'Number of active auto-renewal customer subscription lines whose cancellation deadline falls within the next 30 days. Review these to decide whether to cancel before the renewal takes effect.';
+
+                    trigger OnDrillDown()
+                    begin
+                        DrillDownRenewing(30);
+                    end;
+                }
+                field(Renewing90; Rec."Renewing within 90 Days")
+                {
+                    ApplicationArea = All;
+                    Caption = 'Renewing in 90 Days';
+                    ToolTip = 'Number of active auto-renewal customer subscription lines whose cancellation deadline falls within the next 90 days.';
+
+                    trigger OnDrillDown()
+                    begin
+                        DrillDownRenewing(90);
+                    end;
+                }
+            }
         }
     }
 
@@ -77,6 +104,13 @@ page 70631073 SubExpiringActivities085SKC
     begin
         ComputeExpiringCues();
     end;
+
+    var
+        ArchiveCloseCheck: Codeunit SubArchiveCloseCheck085SKC;
+        ArchiveFixDoneMsg: Label 'Archive-based Next Billing Date fix completed. %1 line(s) corrected.', Comment = '%1 = Fixed count';
+        ConfirmArchiveFixMsg: Label 'This will correct the Next Billing Date on %1 subscription line(s) from the billing archive and close the lines that qualify.\\Do you want to continue?', Comment = '%1 = Line count';
+        DaysFormulaTok: Label '<+%1D>', Locked = true;
+        NoArchiveFixableMsg: Label 'No subscription lines need an archive-based Next Billing Date correction.';
 
     local procedure ComputeExpiringCues()
     var
@@ -97,7 +131,51 @@ page 70631073 SubExpiringActivities085SKC
 
         Rec."Archive-Completed Lines" := ArchiveCloseCheck.CountFixableLines();
 
+        SubLine.Reset();
+        SubLine.SetRange(Closed, false);
+        SubLine.SetRange(Partner, SubLine.Partner::Customer);
+        SubLine.SetRange(AutoRenewal085SKC, true);
+
+        SubLine.SetFilter("Cancellation Possible Until", '%1..%2', Today, CalcDate('<+30D>', Today));
+        Rec."Renewing within 30 Days" := SubLine.Count();
+
+        SubLine.SetFilter("Cancellation Possible Until", '%1..%2', Today, CalcDate('<+90D>', Today));
+        Rec."Renewing within 90 Days" := SubLine.Count();
+
         Rec.Modify();
+    end;
+
+    local procedure DrillDownRenewing(Days: Integer)
+    var
+        SubLine: Record "Subscription Line";
+    begin
+        SubLine.SetRange(Closed, false);
+        SubLine.SetRange(Partner, SubLine.Partner::Customer);
+        SubLine.SetRange(AutoRenewal085SKC, true);
+        SubLine.SetFilter("Cancellation Possible Until", '%1..%2', Today, CalcDate(StrSubstNo(DaysFormulaTok, Days), Today));
+        Page.Run(Page::SubExpiringSubLines085SKC, SubLine);
+    end;
+
+    local procedure DrillDownEndDatePassed()
+    var
+        SubLine: Record "Subscription Line";
+    begin
+        SubLine.SetRange(Closed, false);
+        SubLine.SetRange(Partner, SubLine.Partner::Customer);
+        SubLine.SetRange(AutoRenewal085SKC, false);
+        SubLine.SetFilter("Subscription Line End Date", '%1..%2', 19000101D, CalcDate('<-1D>', Today));
+        Page.Run(Page::SubExpiringSubLines085SKC, SubLine);
+    end;
+
+    local procedure DrillDownExpiring(Days: Integer)
+    var
+        SubLine: Record "Subscription Line";
+    begin
+        SubLine.SetRange(Closed, false);
+        SubLine.SetRange(Partner, SubLine.Partner::Customer);
+        SubLine.SetRange(AutoRenewal085SKC, false);
+        SubLine.SetFilter("Subscription Line End Date", '%1..%2', Today, CalcDate(StrSubstNo(DaysFormulaTok, Days), Today));
+        Page.Run(Page::SubExpiringSubLines085SKC, SubLine);
     end;
 
     local procedure RunArchiveCloseFix()
@@ -114,32 +192,4 @@ page 70631073 SubExpiringActivities085SKC
         CurrPage.Update(false);
         Message(ArchiveFixDoneMsg, FixedCount);
     end;
-
-    local procedure DrillDownExpiring(Days: Integer)
-    var
-        SubLine: Record "Subscription Line";
-    begin
-        SubLine.SetRange(Closed, false);
-        SubLine.SetRange(Partner, SubLine.Partner::Customer);
-        SubLine.SetRange(AutoRenewal085SKC, false);
-        SubLine.SetFilter("Subscription Line End Date", '%1..%2', Today, CalcDate(StrSubstNo('<+%1D>', Days), Today));
-        Page.Run(Page::SubExpiringSubLines085SKC, SubLine);
-    end;
-
-    local procedure DrillDownEndDatePassed()
-    var
-        SubLine: Record "Subscription Line";
-    begin
-        SubLine.SetRange(Closed, false);
-        SubLine.SetRange(Partner, SubLine.Partner::Customer);
-        SubLine.SetRange(AutoRenewal085SKC, false);
-        SubLine.SetFilter("Subscription Line End Date", '%1..%2', 19000101D, CalcDate('<-1D>', Today));
-        Page.Run(Page::SubExpiringSubLines085SKC, SubLine);
-    end;
-
-    var
-        ArchiveCloseCheck: Codeunit SubArchiveCloseCheck085SKC;
-        NoArchiveFixableMsg: Label 'No subscription lines need an archive-based Next Billing Date correction.';
-        ConfirmArchiveFixMsg: Label 'This will correct the Next Billing Date on %1 subscription line(s) from the billing archive and close the lines that qualify.\\Do you want to continue?', Comment = '%1 = Line count';
-        ArchiveFixDoneMsg: Label 'Archive-based Next Billing Date fix completed. %1 line(s) corrected.', Comment = '%1 = Fixed count';
 }
