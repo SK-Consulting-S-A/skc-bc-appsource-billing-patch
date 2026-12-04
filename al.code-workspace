@@ -5,6 +5,10 @@
       "path": "Subscription Billing Community Patch"
     },
     {
+      "name": "Subscription Billing Community Patch.Test",
+      "path": "Subscription Billing Community Patch.Test"
+    },
+    {
       "name": "docs",
       "path": "docs"
     }

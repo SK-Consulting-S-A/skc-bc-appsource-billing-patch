@@ -239,6 +239,12 @@ A single assignable permission set (`SubBillPatch085SKC`) covers all custom tabl
 
 This project uses [AL-Go for GitHub](https://aka.ms/AL-Go) for continuous integration and delivery.
 
+Automated tests live in the `Subscription Billing Community Patch.Test` app, which AL-Go builds and runs as a
+test folder (`testFolders` in `.AL-Go/settings.json`). The test framework is installed automatically because the
+test app depends on Microsoft `Library Assert`. The tests cover the dynamic deferral schedule split, the
+expected-amount tolerance check, interim billing eligibility of quantity changes, and the credit-memo-aware billing
+archive checks.
+
 ## Contributing
 
 Community contributions are welcome. **Open a GitHub issue first**, then send a
