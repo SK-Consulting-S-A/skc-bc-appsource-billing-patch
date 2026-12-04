@@ -41,6 +41,8 @@ page 70631078 apiVendBillingLines085SKC
                 field(updateRequired; Rec."Update Required") { }
                 field(partner; Rec.Partner) { }
                 field(currencyCode; Rec."Currency Code") { }
+                field(deferralMethod; Rec.DeferralMethod085SKC) { }
+                field(dynamicDeferralTemplate; Rec.DynDeferralTemplate085SKC) { }
             }
         }
     }

@@ -39,6 +39,10 @@ page 70631081 apiCustBillLineArch085SKC
                 field(subscriptionDescription; Rec."Subscription Description") { }
                 field(billingFrom; Rec."Billing from") { }
                 field(billingTo; Rec."Billing to") { }
+                field(serviceObjectQuantity; Rec."Service Object Quantity")
+                {
+                    Editable = true;
+                }
                 field(unitPrice; Rec."Unit Price")
                 {
                     Editable = true;
