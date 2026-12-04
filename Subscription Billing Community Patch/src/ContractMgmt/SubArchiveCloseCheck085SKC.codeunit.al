@@ -10,7 +10,7 @@ using Microsoft.SubscriptionBilling;
 /// </summary>
 codeunit 70631067 SubArchiveCloseCheck085SKC
 {
-    Access = Internal;
+    Access = Public;
 
     Permissions =
         tabledata "Subscription Line" = RM,
