@@ -1,6 +1,7 @@
 namespace SKC.Subscription;
 
 using Microsoft.SubscriptionBilling;
+using System.Environment;
 
 /// <summary>
 /// Writable singleton for the dynamic deferral configuration.
@@ -44,7 +45,29 @@ page 70631117 apiDynDeferralSetup085SKC
                     Caption = 'nativeCreateContractDeferrals';
                     Editable = false;
                 }
+                field(environmentName; EnvironmentName)
+                {
+                    Caption = 'environmentName';
+                    Editable = false;
+                }
+                field(companyName; CompanyDisplayName)
+                {
+                    Caption = 'companyName';
+                    Editable = false;
+                }
             }
         }
     }
+
+    trigger OnAfterGetRecord()
+    var
+        EnvironmentInformation: Codeunit "Environment Information";
+    begin
+        EnvironmentName := CopyStr(EnvironmentInformation.GetEnvironmentName(), 1, MaxStrLen(EnvironmentName));
+        CompanyDisplayName := CopyStr(CompanyName(), 1, MaxStrLen(CompanyDisplayName));
+    end;
+
+    var
+        CompanyDisplayName: Text[50];
+        EnvironmentName: Text[50];
 }

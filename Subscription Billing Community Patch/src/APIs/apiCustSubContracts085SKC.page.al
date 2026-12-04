@@ -79,6 +79,10 @@ page 70631075 apiCustSubContracts085SKC
                 {
                     Editable = false;
                 }
+                field(contractStatus; Rec.ContractStatus085SKC)
+                {
+                    Editable = false;
+                }
                 field(nextBillingFrom; Rec."Next Billing From")
                 {
                     Editable = false;

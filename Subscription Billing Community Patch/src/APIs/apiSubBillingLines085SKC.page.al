@@ -33,13 +33,18 @@ page 70631076 apiSubBillingLines085SKC
                 field(subscriptionDescription; Rec."Subscription Description") { }
                 field(billingFrom; Rec."Billing from") { }
                 field(billingTo; Rec."Billing to") { }
+                field(serviceObjectQuantity; Rec."Service Object Quantity") { }
                 field(unitPrice; Rec."Unit Price") { }
                 field(amount; Rec.Amount) { }
                 field(documentType; Rec."Document Type") { }
                 field(documentNo; Rec."Document No.") { }
+                field(documentLineNo; Rec."Document Line No.") { }
+                field(interimBilling; Rec.InterimBilling085SKC) { }
                 field(updateRequired; Rec."Update Required") { }
                 field(partner; Rec.Partner) { }
                 field(currencyCode; Rec."Currency Code") { }
+                field(deferralMethod; Rec.DeferralMethod085SKC) { }
+                field(dynamicDeferralTemplate; Rec.DynDeferralTemplate085SKC) { }
             }
         }
     }
