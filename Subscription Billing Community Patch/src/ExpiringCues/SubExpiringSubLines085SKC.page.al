@@ -11,7 +11,7 @@ page 70631074 SubExpiringSubLines085SKC
     InsertAllowed = false;
     DeleteAllowed = false;
     ModifyAllowed = false;
-    Caption = 'Expiring Subscription Lines';
+    Caption = 'Subscription Lines';
 
     layout
     {
@@ -50,6 +50,12 @@ page 70631074 SubExpiringSubLines085SKC
                     ApplicationArea = All;
                     ToolTip = 'The date of the next billing.';
                 }
+                field(CancellationPossibleUntil; Rec."Cancellation Possible Until")
+                {
+                    ApplicationArea = All;
+                    ToolTip = 'The deadline by which the subscription must be cancelled to prevent auto-renewal.';
+                    StyleExpr = CancelDateStyle;
+                }
                 field(TermUntil; Rec."Term Until")
                 {
                     ApplicationArea = All;
@@ -65,6 +71,20 @@ page 70631074 SubExpiringSubLines085SKC
                     ApplicationArea = All;
                     Caption = 'Auto-Renewal';
                     ToolTip = 'Whether the subscription auto-renews.';
+                }
+                field(BillingLineCount; Rec.BillingLineCount085SKC)
+                {
+                    ApplicationArea = All;
+                    BlankZero = true;
+                    DrillDownPageId = "Billing Lines";
+                    ToolTip = 'Number of open billing lines for this subscription line. Click to view.';
+                }
+                field(ArchiveLineCount; Rec.ArchiveLineCount085SKC)
+                {
+                    ApplicationArea = All;
+                    BlankZero = true;
+                    DrillDownPageId = "Archived Billing Lines";
+                    ToolTip = 'Number of archived billing lines (posted invoices and credit memos) for this subscription line. Click to view.';
                 }
             }
         }
@@ -128,8 +148,17 @@ page 70631074 SubExpiringSubLines085SKC
                 EndDateStyle := 'Ambiguous'
             else
                 EndDateStyle := '';
+
+        if (Rec."Cancellation Possible Until" <> 0D) and (Rec."Cancellation Possible Until" < Today) then
+            CancelDateStyle := 'Unfavorable'
+        else
+            if (Rec."Cancellation Possible Until" <> 0D) and (Rec."Cancellation Possible Until" <= CalcDate('<+30D>', Today)) then
+                CancelDateStyle := 'Ambiguous'
+            else
+                CancelDateStyle := '';
     end;
 
     var
+        CancelDateStyle: Text;
         EndDateStyle: Text;
 }

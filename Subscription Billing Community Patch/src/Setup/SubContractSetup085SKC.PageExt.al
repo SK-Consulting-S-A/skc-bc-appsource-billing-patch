@@ -20,6 +20,10 @@ pageextension 70631098 SubContractSetup085SKC extends "Service Contract Setup"
                 {
                     ApplicationArea = All;
                 }
+                field(ValidateBilledVsContract085SKC; Rec.ValidateBilledVsContract085SKC)
+                {
+                    ApplicationArea = All;
+                }
             }
             group(DynamicDeferrals085SKC)
             {

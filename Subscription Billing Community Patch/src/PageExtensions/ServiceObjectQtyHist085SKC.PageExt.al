@@ -19,6 +19,18 @@ pageextension 70631092 ServiceObjectQtyHist085SKC extends "Service Object"
             end;
         }
 
+        addafter(Description)
+        {
+            field(SubscriptionStatus085SKC; SubscriptionStatusText)
+            {
+                ApplicationArea = All;
+                Caption = 'Subscription Status';
+                Editable = false;
+                StyleExpr = SubscriptionStatusStyle;
+                ToolTip = 'Specifies the overall status of the customer subscription lines: Active, Partially Closed, or Closed.';
+            }
+        }
+
         addfirst(FactBoxes)
         {
             part(SubMargin085SKC; SubMarginFactBox085SKC)
@@ -35,4 +47,43 @@ pageextension 70631092 ServiceObjectQtyHist085SKC extends "Service Object"
             }
         }
     }
+
+    trigger OnAfterGetRecord()
+    begin
+        CalcSubscriptionStatus();
+    end;
+
+    var
+        ActiveLbl: Label 'Active';
+        ClosedLbl: Label 'Closed';
+        NoLinesLbl: Label 'No Lines';
+        PartiallyClosedLbl: Label 'Partially Closed';
+        SubscriptionStatusStyle: Text;
+        SubscriptionStatusText: Text;
+
+    local procedure CalcSubscriptionStatus()
+    var
+        ClosedLines: Integer;
+        TotalLines: Integer;
+    begin
+        Rec.CalcFields(CustLineCount085SKC, ClosedCustLineCount085SKC);
+        TotalLines := Rec.CustLineCount085SKC;
+        ClosedLines := Rec.ClosedCustLineCount085SKC;
+
+        if TotalLines = 0 then begin
+            SubscriptionStatusText := NoLinesLbl;
+            SubscriptionStatusStyle := 'Standard';
+        end else
+            if ClosedLines = TotalLines then begin
+                SubscriptionStatusText := ClosedLbl;
+                SubscriptionStatusStyle := 'Unfavorable';
+            end else
+                if ClosedLines > 0 then begin
+                    SubscriptionStatusText := PartiallyClosedLbl;
+                    SubscriptionStatusStyle := 'Ambiguous';
+                end else begin
+                    SubscriptionStatusText := ActiveLbl;
+                    SubscriptionStatusStyle := 'Favorable';
+                end;
+    end;
 }

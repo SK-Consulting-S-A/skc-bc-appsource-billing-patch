@@ -56,6 +56,12 @@ tableextension 70631097 SubContractSetup085SKC extends "Subscription Contract Se
             DataClassification = CustomerContent;
             ToolTip = 'Specifies whether the Calculation Base % on subscription lines is forced to 100 and hidden in the UI. Enable this when you always bill the full calculation base.';
         }
+        field(70631052; ValidateBilledVsContract085SKC; Boolean)
+        {
+            Caption = 'Validate Billing Lines Against Contract';
+            DataClassification = CustomerContent;
+            ToolTip = 'Specifies whether open billing proposal lines are marked as Update Required when the quantity of their subscription changes, so the proposal is refreshed from the contract before documents are created.';
+        }
     }
 
     /// <summary>
