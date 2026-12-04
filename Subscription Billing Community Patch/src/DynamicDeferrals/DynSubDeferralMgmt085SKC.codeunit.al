@@ -21,8 +21,9 @@ using Microsoft.SubscriptionBilling;
 /// The reason this cannot simply use a standard deferral template is period
 /// geometry: a template fixes the number of periods, while a subscription line
 /// carries its own Billing from/to on every single invoice. The schedule is
-/// therefore always rebuilt from those two dates. The template supplies only
-/// the deferral account and the description.
+/// therefore always rebuilt from those two dates, or from the dates of each
+/// billing line when a document line merges unequal billing periods. The
+/// template supplies only the deferral account and the description.
 ///
 /// The amount split reproduces the contract-deferral algorithm so that the
 /// output can be reconciled against the other engine line for line: a partial
@@ -33,7 +34,8 @@ using Microsoft.SubscriptionBilling;
 codeunit 70631109 DynSubDeferralMgmt085SKC
 {
     Access = Public;
-    Permissions = tabledata "Deferral Header" = RIMD,
+    Permissions = tabledata "Billing Line" = R,
+                  tabledata "Deferral Header" = RIMD,
                   tabledata "Deferral Line" = RIMD,
                   tabledata "Deferral Template" = R,
                   tabledata Item = R,
@@ -57,6 +59,11 @@ codeunit 70631109 DynSubDeferralMgmt085SKC
         exit(GetSetupDefaultMethod());
     end;
 
+    /// <summary>
+    /// The company default from Subscription Contract Setup. A missing setup or
+    /// a blank default resolves to Subscription Deferral, so the dynamic engine
+    /// is only used once it has been chosen explicitly.
+    /// </summary>
     procedure GetSetupDefaultMethod(): Enum SubDeferralMethod085SKC
     var
         ContractSetup: Record "Subscription Contract Setup";
@@ -97,6 +104,11 @@ codeunit 70631109 DynSubDeferralMgmt085SKC
         exit(ContractSetup.VendDynDeferralTemplate085SKC);
     end;
 
+    /// <summary>
+    /// Resolves the effective method of a subscription line and, for Standard
+    /// Dynamic, the template that supplies the deferral account. Returns false
+    /// when the subscription line does not exist.
+    /// </summary>
     procedure ResolveForSubscriptionLine(SubscriptionLineEntryNo: Integer; var Method: Enum SubDeferralMethod085SKC; var TemplateCode: Code[10]): Boolean
     var
         SubscriptionLine: Record "Subscription Line";
@@ -113,6 +125,10 @@ codeunit 70631109 DynSubDeferralMgmt085SKC
         exit(true);
     end;
 
+    /// <summary>
+    /// True when the deferral template exists and is marked as a dynamic
+    /// subscription schedule.
+    /// </summary>
     procedure IsDynamicTemplate(DeferralCode: Code[10]): Boolean
     var
         DeferralTemplate: Record "Deferral Template";
@@ -137,7 +153,6 @@ codeunit 70631109 DynSubDeferralMgmt085SKC
     /// </summary>
     procedure CalculateSchedule(BillingFrom: Date; BillingTo: Date; TotalAmount: Decimal; CurrencyCode: Code[10]; var TempPeriod: Record DynDeferralAnalysis085SKC temporary)
     var
-        Currency: Record Currency;
         MonthStart: Date;
         PeriodEnd: Date;
         PeriodStart: Date;
@@ -162,12 +177,7 @@ codeunit 70631109 DynSubDeferralMgmt085SKC
         if (BillingFrom = 0D) or (BillingTo = 0D) or (BillingTo < BillingFrom) then
             exit;
 
-        if CurrencyCode = '' then begin
-            Currency.Init();
-            Currency.InitRoundingPrecision();
-        end else
-            Currency.Get(CurrencyCode);
-        RoundingPrecision := Currency."Amount Rounding Precision";
+        RoundingPrecision := GetAmountRoundingPrecision(CurrencyCode);
 
         PeriodCount := GetNumberOfPeriods(BillingFrom, BillingTo);
         TotalDays := BillingTo - BillingFrom + 1;
@@ -222,6 +232,187 @@ codeunit 70631109 DynSubDeferralMgmt085SKC
     end;
 
     /// <summary>
+    /// The schedule of one document line. Create Billing Documents merges every
+    /// billing line of a subscription line into a single document line, so one
+    /// line can carry an interim window together with the regular term, or
+    /// several windows with different quantities. Spreading the merged amount
+    /// evenly over the merged range would move revenue or cost between periods,
+    /// so such a line is scheduled per billing line and the slices are added up
+    /// by posting date. A line made of one billing line, or of equal billing
+    /// periods that follow each other without gap or overlap, keeps the
+    /// single-range schedule of CalculateSchedule.
+    /// </summary>
+    /// <param name="Partner">Customer for sales documents, Vendor for purchase documents.</param>
+    /// <param name="BillingDocumentType">The billing document type of the document; None always uses the single-range schedule.</param>
+    /// <param name="DocumentNo">The unposted document number the billing lines point to.</param>
+    /// <param name="DocumentLineNo">The document line number the billing lines point to.</param>
+    /// <param name="BillingFrom">Start of the merged billing period on the document line.</param>
+    /// <param name="BillingTo">End of the merged billing period on the document line.</param>
+    /// <param name="TotalAmount">The amount to defer for the document line.</param>
+    /// <param name="CurrencyCode">The document currency, used for rounding.</param>
+    /// <param name="TempPeriod">Receives one row per posting date, numbered in date order.</param>
+    procedure CalculateLineSchedule(Partner: Enum "Service Partner"; BillingDocumentType: Enum "Rec. Billing Document Type"; DocumentNo: Code[20]; DocumentLineNo: Integer; BillingFrom: Date; BillingTo: Date; TotalAmount: Decimal; CurrencyCode: Code[10]; var TempPeriod: Record DynDeferralAnalysis085SKC temporary)
+    var
+        BillingLine: Record "Billing Line";
+    begin
+        BillingLine.SetRange(Partner, Partner);
+        BillingLine.SetRange("Document Type", BillingDocumentType);
+        BillingLine.SetRange("Document No.", DocumentNo);
+        BillingLine.SetRange("Document Line No.", DocumentLineNo);
+        BillingLine.SetLoadFields("Billing from", "Billing to", Amount);
+
+        if (BillingDocumentType = BillingDocumentType::None) or (not NeedsPerBillingLineSchedule(BillingLine)) then begin
+            CalculateSchedule(BillingFrom, BillingTo, TotalAmount, CurrencyCode, TempPeriod);
+            exit;
+        end;
+
+        CalculateMergedSchedule(BillingLine, TotalAmount, CurrencyCode, TempPeriod);
+    end;
+
+    local procedure NeedsPerBillingLineSchedule(var BillingLine: Record "Billing Line"): Boolean
+    var
+        SpanFrom: Date;
+        SpanTo: Date;
+        FirstAmount: Decimal;
+        WeightTotal: Decimal;
+        CoveredDays: Integer;
+        LineCount: Integer;
+        HasNegative: Boolean;
+        HasPositive: Boolean;
+        Uneven: Boolean;
+    begin
+        if not BillingLine.FindSet() then
+            exit(false);
+
+        SpanFrom := 0D;
+        SpanTo := 0D;
+        WeightTotal := 0;
+        CoveredDays := 0;
+        LineCount := 0;
+        HasNegative := false;
+        HasPositive := false;
+        Uneven := false;
+        FirstAmount := BillingLine.Amount;
+        repeat
+            if (BillingLine."Billing from" = 0D) or (BillingLine."Billing to" < BillingLine."Billing from") then
+                exit(false);
+            LineCount += 1;
+            WeightTotal += BillingLine.Amount;
+            CoveredDays += BillingLine."Billing to" - BillingLine."Billing from" + 1;
+            if (SpanFrom = 0D) or (BillingLine."Billing from" < SpanFrom) then
+                SpanFrom := BillingLine."Billing from";
+            if BillingLine."Billing to" > SpanTo then
+                SpanTo := BillingLine."Billing to";
+            if BillingLine.Amount > 0 then
+                HasPositive := true;
+            if BillingLine.Amount < 0 then
+                HasNegative := true;
+            if Abs(BillingLine.Amount - FirstAmount) > 0.01 then
+                Uneven := true;
+        until BillingLine.Next() = 0;
+
+        // Shares are allocated in proportion to the billing line amounts, which
+        // is only meaningful when they all point the same way.
+        if (LineCount < 2) or (WeightTotal = 0) or (HasPositive and HasNegative) then
+            exit(false);
+        if Uneven then
+            exit(true);
+        exit(CoveredDays <> SpanTo - SpanFrom + 1);
+    end;
+
+    local procedure CalculateMergedSchedule(var BillingLine: Record "Billing Line"; TotalAmount: Decimal; CurrencyCode: Code[10]; var TempPeriod: Record DynDeferralAnalysis085SKC temporary)
+    var
+        TempEarliest: Record DynDeferralAnalysis085SKC temporary;
+        TempLinePeriod: Record DynDeferralAnalysis085SKC temporary;
+        TempMerged: Record DynDeferralAnalysis085SKC temporary;
+        Allocated: Decimal;
+        LineAmount: Decimal;
+        RoundingPrecision: Decimal;
+        WeightTotal: Decimal;
+        LineCount: Integer;
+        LineIndex: Integer;
+        NextLineNo: Integer;
+    begin
+        TempPeriod.Reset();
+        TempPeriod.DeleteAll(false);
+        RoundingPrecision := GetAmountRoundingPrecision(CurrencyCode);
+
+        if not BillingLine.FindSet() then
+            exit;
+        WeightTotal := 0;
+        LineCount := 0;
+        repeat
+            WeightTotal += BillingLine.Amount;
+            LineCount += 1;
+        until BillingLine.Next() = 0;
+
+        BillingLine.FindSet();
+        Allocated := 0;
+        LineIndex := 0;
+        NextLineNo := 0;
+        repeat
+            LineIndex += 1;
+            if LineIndex = LineCount then
+                LineAmount := TotalAmount - Allocated
+            else
+                LineAmount := Round(TotalAmount * BillingLine.Amount / WeightTotal, RoundingPrecision);
+            Allocated += LineAmount;
+
+            CalculateSchedule(BillingLine."Billing from", BillingLine."Billing to", LineAmount, CurrencyCode, TempLinePeriod);
+            if TempLinePeriod.FindSet() then
+                repeat
+                    TempMerged.Reset();
+                    TempMerged.SetRange(PostingDate085SKC, TempLinePeriod.PostingDate085SKC);
+                    if TempMerged.FindFirst() then begin
+                        TempMerged.Amount085SKC += TempLinePeriod.Amount085SKC;
+                        if TempLinePeriod.PeriodEnd085SKC > TempMerged.PeriodEnd085SKC then
+                            TempMerged.PeriodEnd085SKC := TempLinePeriod.PeriodEnd085SKC;
+                        TempMerged.Days085SKC := TempMerged.PeriodEnd085SKC - TempMerged.PeriodStart085SKC + 1;
+                        TempMerged.Modify(false);
+                    end else begin
+                        NextLineNo += 1;
+                        TempMerged := TempLinePeriod;
+                        TempMerged.LineNo085SKC := NextLineNo;
+                        TempMerged.Insert(false);
+                    end;
+                until TempLinePeriod.Next() = 0;
+        until BillingLine.Next() = 0;
+
+        // Deferral lines are keyed by posting date and the last one absorbs the
+        // LCY rounding, so the merged slices are renumbered in date order.
+        NextLineNo := 0;
+        TempMerged.Reset();
+        TempMerged.SetFilter(Amount085SKC, '<>0');
+        while TempMerged.FindSet() do begin
+            TempEarliest := TempMerged;
+            repeat
+                if TempMerged.PostingDate085SKC < TempEarliest.PostingDate085SKC then
+                    TempEarliest := TempMerged;
+            until TempMerged.Next() = 0;
+
+            NextLineNo += 1;
+            TempPeriod := TempEarliest;
+            TempPeriod.LineNo085SKC := NextLineNo;
+            TempPeriod.Insert(false);
+
+            TempMerged := TempEarliest;
+            TempMerged.Delete(false);
+        end;
+    end;
+
+    local procedure GetAmountRoundingPrecision(CurrencyCode: Code[10]): Decimal
+    var
+        Currency: Record Currency;
+    begin
+        if CurrencyCode = '' then begin
+            Currency.Init();
+            Currency.InitRoundingPrecision();
+        end else
+            Currency.Get(CurrencyCode);
+        exit(Currency."Amount Rounding Precision");
+    end;
+
+    /// <summary>
     /// Number of calendar months the billing period touches, which is also the
     /// number of deferral periods. A period from 15 March to 14 April touches
     /// two months and therefore produces two entries.
@@ -246,6 +437,12 @@ codeunit 70631109 DynSubDeferralMgmt085SKC
 
     #region Schedule application
 
+    /// <summary>
+    /// Builds the dynamic deferral schedule of one sales line whose method is
+    /// Standard Dynamic. When the line cannot be scheduled, an existing schedule
+    /// is removed, or an error is raised when ThrowErrors is true. Returns true
+    /// when a schedule was built.
+    /// </summary>
     procedure ApplySalesLineDeferral(var SalesLine: Record "Sales Line"; ThrowErrors: Boolean): Boolean
     var
         SalesHeader: Record "Sales Header";
@@ -270,10 +467,14 @@ codeunit 70631109 DynSubDeferralMgmt085SKC
             Enum::"Deferral Document Type"::Sales.AsInteger(),
             SalesLine."Document Type".AsInteger(), SalesLine."Document No.", SalesLine."Line No.",
             SalesLine.DynDeferralTemplate085SKC, SalesLine.GetDeferralAmount(), SalesHeader."Currency Code",
-            SalesLine."Recurring Billing from", SalesLine."Recurring Billing to", SalesLine.Description);
+            SalesLine."Recurring Billing from", SalesLine."Recurring Billing to", SalesLine.Description,
+            Enum::"Service Partner"::Customer, MapSalesDocumentType(SalesLine."Document Type"));
         exit(true);
     end;
 
+    /// <summary>
+    /// Purchase counterpart of ApplySalesLineDeferral.
+    /// </summary>
     procedure ApplyPurchaseLineDeferral(var PurchaseLine: Record "Purchase Line"; ThrowErrors: Boolean): Boolean
     var
         PurchaseHeader: Record "Purchase Header";
@@ -298,7 +499,8 @@ codeunit 70631109 DynSubDeferralMgmt085SKC
             Enum::"Deferral Document Type"::Purchase.AsInteger(),
             PurchaseLine."Document Type".AsInteger(), PurchaseLine."Document No.", PurchaseLine."Line No.",
             PurchaseLine.DynDeferralTemplate085SKC, PurchaseLine.GetDeferralAmount(), PurchaseHeader."Currency Code",
-            PurchaseLine."Recurring Billing from", PurchaseLine."Recurring Billing to", PurchaseLine.Description);
+            PurchaseLine."Recurring Billing from", PurchaseLine."Recurring Billing to", PurchaseLine.Description,
+            Enum::"Service Partner"::Vendor, MapPurchaseDocumentType(PurchaseLine."Document Type"));
         exit(true);
     end;
 
@@ -325,6 +527,10 @@ codeunit 70631109 DynSubDeferralMgmt085SKC
         exit(Rebuilt);
     end;
 
+    /// <summary>
+    /// Purchase counterpart of RebuildSalesDocument. Returns the number of lines
+    /// that received a schedule.
+    /// </summary>
     procedure RebuildPurchaseDocument(PurchaseHeader: Record "Purchase Header"; ThrowErrors: Boolean): Integer
     var
         PurchaseLine: Record "Purchase Line";
@@ -348,7 +554,7 @@ codeunit 70631109 DynSubDeferralMgmt085SKC
     /// conversion, rounding, and template validation stay standard, then
     /// replaces the generated lines with the exact billing period geometry.
     /// </summary>
-    local procedure BuildSchedule(DeferralDocType: Integer; DocumentType: Integer; DocumentNo: Code[20]; LineNo: Integer; DeferralCode: Code[10]; Amount: Decimal; CurrencyCode: Code[10]; BillingFrom: Date; BillingTo: Date; Description: Text[100])
+    local procedure BuildSchedule(DeferralDocType: Integer; DocumentType: Integer; DocumentNo: Code[20]; LineNo: Integer; DeferralCode: Code[10]; Amount: Decimal; CurrencyCode: Code[10]; BillingFrom: Date; BillingTo: Date; Description: Text[100]; Partner: Enum "Service Partner"; BillingDocumentType: Enum "Rec. Billing Document Type")
     var
         DeferralHeader: Record "Deferral Header";
         DeferralLine: Record "Deferral Line";
@@ -358,8 +564,8 @@ codeunit 70631109 DynSubDeferralMgmt085SKC
         AllocatedLCY: Decimal;
         PeriodCount: Integer;
     begin
-        PeriodCount := GetNumberOfPeriods(BillingFrom, BillingTo);
-        CalculateSchedule(BillingFrom, BillingTo, Amount, CurrencyCode, TempPeriod);
+        CalculateLineSchedule(Partner, BillingDocumentType, DocumentNo, LineNo, BillingFrom, BillingTo, Amount, CurrencyCode, TempPeriod);
+        PeriodCount := TempPeriod.Count();
 
         DeferralUtilities.CreateDeferralSchedule(
             DeferralCode, DeferralDocType, '', '', DocumentType, DocumentNo, LineNo,
@@ -407,6 +613,31 @@ codeunit 70631109 DynSubDeferralMgmt085SKC
         DeferralHeader.Modify(false);
     end;
 
+    local procedure MapSalesDocumentType(DocumentType: Enum "Sales Document Type"): Enum "Rec. Billing Document Type"
+    begin
+        case DocumentType of
+            DocumentType::Invoice:
+                exit(Enum::"Rec. Billing Document Type"::Invoice);
+            DocumentType::"Credit Memo":
+                exit(Enum::"Rec. Billing Document Type"::"Credit Memo");
+        end;
+        exit(Enum::"Rec. Billing Document Type"::None);
+    end;
+
+    local procedure MapPurchaseDocumentType(DocumentType: Enum "Purchase Document Type"): Enum "Rec. Billing Document Type"
+    begin
+        case DocumentType of
+            DocumentType::Invoice:
+                exit(Enum::"Rec. Billing Document Type"::Invoice);
+            DocumentType::"Credit Memo":
+                exit(Enum::"Rec. Billing Document Type"::"Credit Memo");
+        end;
+        exit(Enum::"Rec. Billing Document Type"::None);
+    end;
+
+    /// <summary>
+    /// Removes the deferral schedule of a sales line and clears its Deferral Code.
+    /// </summary>
     procedure RemoveSalesLineSchedule(var SalesLine: Record "Sales Line")
     var
         DeferralUtilities: Codeunit "Deferral Utilities";
@@ -421,6 +652,9 @@ codeunit 70631109 DynSubDeferralMgmt085SKC
         SalesLine.Modify(false);
     end;
 
+    /// <summary>
+    /// Removes the deferral schedule of a purchase line and clears its Deferral Code.
+    /// </summary>
     procedure RemovePurchaseLineSchedule(var PurchaseLine: Record "Purchase Line")
     var
         DeferralUtilities: Codeunit "Deferral Utilities";
@@ -464,6 +698,9 @@ codeunit 70631109 DynSubDeferralMgmt085SKC
         exit(PeriodIsSchedulable(SalesLine."Recurring Billing from", SalesLine."Recurring Billing to", Reason));
     end;
 
+    /// <summary>
+    /// Purchase counterpart of SalesLineIsSchedulable.
+    /// </summary>
     procedure PurchaseLineIsSchedulable(PurchaseLine: Record "Purchase Line"; var Reason: Text): Boolean
     begin
         Clear(Reason);

@@ -82,6 +82,9 @@ codeunit 70631112 DynSubDeferralTools085SKC
         exit(CurrentRunId);
     end;
 
+    /// <summary>
+    /// Purchase counterpart of RebuildSalesDocument.
+    /// </summary>
     procedure RebuildPurchaseDocument(PurchaseHeader: Record "Purchase Header"): Guid
     var
         PurchaseLine: Record "Purchase Line";
