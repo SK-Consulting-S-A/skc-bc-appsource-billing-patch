@@ -20,13 +20,37 @@ using Microsoft.SubscriptionBilling;
 /// </summary>
 codeunit 70631069 SubBillExpectedCalc085SKC
 {
-    Access = Internal;
+    Access = Public;
     Permissions =
-        tabledata "Subscription Line" = R,
-        tabledata "Subscription Header" = R,
         tabledata "Billing Line" = R,
         tabledata "Billing Line Archive" = R,
-        tabledata Currency = R;
+        tabledata Currency = R,
+        tabledata "Subscription Header" = R,
+        tabledata "Subscription Line" = R;
+
+    /// <summary>
+    /// Period end date honouring the line's Period Calculation setting.
+    /// </summary>
+    procedure CalculatePeriodEnd(SubLine: Record "Subscription Line"; PeriodFormula: DateFormula; PeriodStart: Date): Date
+    var
+        LastDateInLastMonth: Date;
+        ReferenceDate: Date;
+        DistanceToEndOfMonth: Integer;
+    begin
+        case SubLine."Period Calculation" of
+            SubLine."Period Calculation"::"Align to Start of Month":
+                exit(CalcDate(PeriodFormula, PeriodStart) - 1);
+            SubLine."Period Calculation"::"Align to End of Month":
+                begin
+                    ReferenceDate := GetBillingReferenceDate(SubLine);
+                    DistanceToEndOfMonth := CalcDate('<CM>', ReferenceDate) - ReferenceDate;
+                    if DistanceToEndOfMonth > 2 then
+                        exit(CalcDate(PeriodFormula, PeriodStart) - 1);
+                    LastDateInLastMonth := CalcDate('<CM>', CalcDate(PeriodFormula, PeriodStart));
+                    exit(LastDateInLastMonth - DistanceToEndOfMonth - 1);
+                end;
+        end;
+    end;
 
     /// <summary>
     /// Expected unit price, quantity and amount for a billing period, following the
@@ -37,11 +61,11 @@ codeunit 70631069 SubBillExpectedCalc085SKC
     var
         Currency: Record Currency;
         PeriodFormula: DateFormula;
-        PeriodPrice: Decimal;
         BillingPeriodRatio: Decimal;
-        PeriodCount: Integer;
+        PeriodPrice: Decimal;
         FollowUpDays: Integer;
         FollowUpPeriodDays: Integer;
+        PeriodCount: Integer;
     begin
         Clear(ExpectedUnitPrice);
         Clear(ExpectedQuantity);
@@ -83,6 +107,84 @@ codeunit 70631069 SubBillExpectedCalc085SKC
     end;
 
     /// <summary>
+    /// Expected unit price, quantity and amount for the period of a billing line, from the
+    /// current terms of its subscription line.
+    /// </summary>
+    /// <param name="BillingLine">The billing line whose period is evaluated.</param>
+    /// <param name="ExpectedUnitPrice">Returns the expected unit price for the period.</param>
+    /// <param name="ExpectedQuantity">Returns the current subscription quantity.</param>
+    /// <param name="ExpectedAmount">Returns the expected line amount after discount.</param>
+    /// <returns>False when the subscription line is missing, usage based, or has incomplete terms.</returns>
+    procedure ExpectedForBillingLine(BillingLine: Record "Billing Line"; var ExpectedUnitPrice: Decimal; var ExpectedQuantity: Decimal; var ExpectedAmount: Decimal): Boolean
+    var
+        SubLine: Record "Subscription Line";
+    begin
+        Clear(ExpectedUnitPrice);
+        Clear(ExpectedQuantity);
+        Clear(ExpectedAmount);
+        if not SubLine.Get(BillingLine."Subscription Line Entry No.") then
+            exit(false);
+        exit(ExpectedForPeriod(SubLine, BillingLine."Billing from", BillingLine."Billing to", ExpectedUnitPrice, ExpectedQuantity, ExpectedAmount));
+    end;
+
+    /// <summary>
+    /// Expected values for a document line created from one or more billing lines. Unit
+    /// prices and amounts of all billing lines on the document line are summed, matching how
+    /// document creation aggregates them; the quantity is the subscription quantity.
+    /// </summary>
+    /// <param name="DocumentNo">The sales or purchase document number stamped on the billing lines.</param>
+    /// <param name="DocumentLineNo">The document line number stamped on the billing lines.</param>
+    /// <param name="ExpectedUnitPrice">Returns the summed expected unit price.</param>
+    /// <param name="ExpectedQuantity">Returns the subscription quantity.</param>
+    /// <param name="ExpectedAmount">Returns the summed expected amount after discount.</param>
+    /// <returns>False when no billing line on the document line has calculable terms.</returns>
+    procedure ExpectedForDocumentLine(DocumentNo: Code[20]; DocumentLineNo: Integer; var ExpectedUnitPrice: Decimal; var ExpectedQuantity: Decimal; var ExpectedAmount: Decimal): Boolean
+    var
+        BillingLine: Record "Billing Line";
+        LineExpectedAmount: Decimal;
+        LineExpectedQuantity: Decimal;
+        LineExpectedUnitPrice: Decimal;
+        Found: Boolean;
+    begin
+        Clear(ExpectedUnitPrice);
+        Clear(ExpectedQuantity);
+        Clear(ExpectedAmount);
+
+        BillingLine.SetRange("Document No.", DocumentNo);
+        BillingLine.SetRange("Document Line No.", DocumentLineNo);
+        if BillingLine.FindSet() then
+            repeat
+                if ExpectedForBillingLine(BillingLine, LineExpectedUnitPrice, LineExpectedQuantity, LineExpectedAmount) then begin
+                    ExpectedUnitPrice += LineExpectedUnitPrice;
+                    ExpectedAmount += LineExpectedAmount;
+                    ExpectedQuantity := LineExpectedQuantity;
+                    Found := true;
+                end;
+            until BillingLine.Next() = 0;
+        exit(Found);
+    end;
+
+    /// <summary>
+    /// True when the actual value differs from the expected value by more than the tolerance.
+    /// The tolerance is the larger of the absolute amount and the percentage of the expected
+    /// value, so small lines are judged by the amount and large lines by the percentage.
+    /// </summary>
+    /// <param name="Expected">The expected value.</param>
+    /// <param name="Actual">The actual value.</param>
+    /// <param name="ToleranceAmount">The absolute tolerance.</param>
+    /// <param name="TolerancePct">The tolerance as a percentage of the expected value.</param>
+    /// <returns>True if the deviation exceeds the tolerance.</returns>
+    procedure DeviationExceedsTolerance(Expected: Decimal; Actual: Decimal; ToleranceAmount: Decimal; TolerancePct: Decimal): Boolean
+    var
+        Tolerance: Decimal;
+    begin
+        Tolerance := Abs(ToleranceAmount);
+        if Abs(Expected) * Abs(TolerancePct) / 100 > Tolerance then
+            Tolerance := Abs(Expected) * Abs(TolerancePct) / 100;
+        exit(Abs(Expected - Actual) > Tolerance);
+    end;
+
+    /// <summary>
     /// Per-unit price for a window inside an enclosing billing period, day-weighted
     /// across that period. Used for interim charges when a quantity changes part way
     /// through a period.
@@ -91,8 +193,8 @@ codeunit 70631069 SubBillExpectedCalc085SKC
     var
         Currency: Record Currency;
         FullPeriodUnitPrice: Decimal;
-        UnusedQuantity: Decimal;
         UnusedAmount: Decimal;
+        UnusedQuantity: Decimal;
         PeriodDays: Integer;
         WindowDays: Integer;
     begin
@@ -120,38 +222,14 @@ codeunit 70631069 SubBillExpectedCalc085SKC
         exit(ProRataUnitPrice <> 0);
     end;
 
-    /// <summary>
-    /// Period end date honouring the line's Period Calculation setting.
-    /// </summary>
-    procedure CalculatePeriodEnd(SubLine: Record "Subscription Line"; PeriodFormula: DateFormula; PeriodStart: Date): Date
-    var
-        ReferenceDate: Date;
-        LastDateInLastMonth: Date;
-        DistanceToEndOfMonth: Integer;
-    begin
-        case SubLine."Period Calculation" of
-            SubLine."Period Calculation"::"Align to Start of Month":
-                exit(CalcDate(PeriodFormula, PeriodStart) - 1);
-            SubLine."Period Calculation"::"Align to End of Month":
-                begin
-                    ReferenceDate := GetBillingReferenceDate(SubLine);
-                    DistanceToEndOfMonth := CalcDate('<CM>', ReferenceDate) - ReferenceDate;
-                    if DistanceToEndOfMonth > 2 then
-                        exit(CalcDate(PeriodFormula, PeriodStart) - 1);
-                    LastDateInLastMonth := CalcDate('<CM>', CalcDate(PeriodFormula, PeriodStart));
-                    exit(LastDateInLastMonth - DistanceToEndOfMonth - 1);
-                end;
-        end;
-    end;
-
     local procedure CalculatePeriodCountAndDaysCount(SubLine: Record "Subscription Line"; PeriodFormula: DateFormula; StartDate: Date; EndDate: Date; var PeriodCount: Integer; var FollowUpDays: Integer; var FollowUpPeriodDays: Integer)
     var
         DateFormulaManagement: Codeunit "Date Formula Management";
-        LastDayInPreviousPeriod: Date;
-        LastDayInNextPeriod: Date;
         CumulativeFormula: DateFormula;
-        FormulaInteger: Integer;
         Letter: Char;
+        LastDayInNextPeriod: Date;
+        LastDayInPreviousPeriod: Date;
+        FormulaInteger: Integer;
     begin
         Clear(PeriodCount);
         Clear(FollowUpDays);
@@ -181,8 +259,8 @@ codeunit 70631069 SubBillExpectedCalc085SKC
     local procedure GetBillingPeriodRatio(BillingRhythm: DateFormula; BillingBasePeriod: DateFormula): Decimal
     var
         DateFormulaManagement: Codeunit "Date Formula Management";
-        BillingPeriodCount: Integer;
         BillingBasePeriodCount: Integer;
+        BillingPeriodCount: Integer;
     begin
         DateFormulaManagement.FindDateFormulaTypeForComparison(BillingRhythm, BillingPeriodCount);
         DateFormulaManagement.FindDateFormulaTypeForComparison(BillingBasePeriod, BillingBasePeriodCount);

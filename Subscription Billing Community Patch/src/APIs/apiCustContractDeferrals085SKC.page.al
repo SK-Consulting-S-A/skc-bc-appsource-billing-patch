@@ -35,6 +35,7 @@ page 70631084 apiCustContractDeferrals085SKC
                 field(documentType; Rec."Document Type") { Caption = 'documentType'; }
                 field(documentNo; Rec."Document No.") { Caption = 'documentNo'; }
                 field(documentLineNo; Rec."Document Line No.") { Caption = 'documentLineNo'; }
+                field(dimensionSetId; Rec."Dimension Set ID") { Caption = 'dimensionSetId'; }
                 field(documentPostingDate; Rec."Document Posting Date") { Caption = 'documentPostingDate'; }
                 field(postingDate; Rec."Posting Date") { Caption = 'postingDate'; }
                 field(amount; Rec.Amount) { Caption = 'amount'; }

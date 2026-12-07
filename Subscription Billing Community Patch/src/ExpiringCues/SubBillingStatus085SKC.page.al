@@ -214,6 +214,7 @@ page 70631071 SubBillingStatus085SKC
     local procedure ComputeInvoicingStatus()
     var
         BillingLine: Record "Billing Line";
+        ArchiveCloseCheck: Codeunit SubArchiveCloseCheck085SKC;
     begin
         BillingLine.SetRange("Subscription Line Entry No.", Rec."Entry No.");
         OpenBillingLinesExist := not BillingLine.IsEmpty();
@@ -227,6 +228,8 @@ page 70631071 SubBillingStatus085SKC
             and (Rec."Next Billing Date" <> 0D)
             and (Rec."Subscription Line End Date" <> 0D)
             and (Rec."Subscription Line End Date" = ExpectedEndDateValue);
+
+        IsArchiveFixableFlag := (not IsFullyInvoiced) and ArchiveCloseCheck.IsArchiveFixable(Rec);
 
         if IsFullyInvoiced then begin
             FullyInvoicedText := YesLbl;
@@ -254,6 +257,8 @@ page 70631071 SubBillingStatus085SKC
             exit(ReasonNoNextBillingDateLbl);
         if Rec."Subscription Line End Date" = 0D then
             exit(ReasonNoEndDateLbl);
+        if IsArchiveFixableFlag then
+            exit(ReasonNbdNeedsArchiveFixLbl);
         if Rec."Subscription Line End Date" <> ExpectedEndDateValue then
             exit(StrSubstNo(ReasonEndDateMismatchLbl, Rec."Subscription Line End Date", ExpectedEndDateValue));
     end;
@@ -298,7 +303,8 @@ page 70631071 SubBillingStatus085SKC
                     end;
                 BillingArchive."Document Type"::"Credit Memo":
                     begin
-                        TotalBilledAmount -= BillingArchive.Amount;
+                        // Archived with either sign (standard corrective vs reconstructed); both reverse.
+                        TotalBilledAmount -= Abs(BillingArchive.Amount);
                         CreditMemoCountValue += 1;
                     end;
             end;
@@ -340,10 +346,14 @@ page 70631071 SubBillingStatus085SKC
             if IsFullyInvoiced then begin
                 DaysUntilCloseText := ReadyToCloseLbl;
                 DaysUntilCloseStyle := 'Attention';
-            end else begin
-                DaysUntilCloseText := EndDatePassedPendingLbl;
-                DaysUntilCloseStyle := 'Ambiguous';
-            end;
+            end else
+                if IsArchiveFixableFlag then begin
+                    DaysUntilCloseText := NbdFixNeededLbl;
+                    DaysUntilCloseStyle := 'AttentionAccent';
+                end else begin
+                    DaysUntilCloseText := EndDatePassedPendingLbl;
+                    DaysUntilCloseStyle := 'Ambiguous';
+                end;
         end else
             if DaysRemaining = 0 then begin
                 DaysUntilCloseText := ClosesTodayLbl;
@@ -377,6 +387,7 @@ page 70631071 SubBillingStatus085SKC
         OpenBillingLinesText: Text;
         OpenBillingLinesExist: Boolean;
         IsFullyInvoiced: Boolean;
+        IsArchiveFixableFlag: Boolean;
         ShowReasonField: Boolean;
         ShowCreditMemos: Boolean;
         ExpectedEndDateValue: Date;
@@ -402,6 +413,8 @@ page 70631071 SubBillingStatus085SKC
         ReasonNoNextBillingDateLbl: Label 'No Next Billing Date is set', Comment = 'Reason subscription is not fully invoiced';
         ReasonNoEndDateLbl: Label 'No end date is set', Comment = 'Reason subscription is not fully invoiced';
         ReasonEndDateMismatchLbl: Label 'End date (%1) does not match expected (%2 = Next Billing Date - 1 day)', Comment = '%1 = Actual End Date, %2 = Expected End Date';
+        ReasonNbdNeedsArchiveFixLbl: Label 'Next Billing Date needs a fix: the billing archive shows billing covered further than the current Next Billing Date (typically reset by credit memos)', Comment = 'Reason subscription is not fully invoiced';
+        NbdFixNeededLbl: Label 'Next Billing Date fix needed (archive shows billed through)', Comment = 'Days until close display value';
         NoEndDateSetLbl: Label 'No end date set', Comment = 'Days until close display value';
         AlreadyClosedLbl: Label 'Already closed', Comment = 'Days until close display value';
         ReadyToCloseLbl: Label 'Ready to close (next batch run)', Comment = 'Days until close display value';

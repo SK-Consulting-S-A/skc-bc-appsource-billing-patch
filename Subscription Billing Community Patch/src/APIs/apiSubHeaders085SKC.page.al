@@ -49,6 +49,10 @@ page 70631082 apiSubHeaders085SKC
                 field(provisionStartDate; Rec."Provision Start Date") { }
                 field(provisionEndDate; Rec."Provision End Date") { }
                 field(customerReference; Rec."Customer Reference") { }
+                field(version; Rec.Version)
+                {
+                    Editable = false;
+                }
             }
         }
     }

@@ -7,7 +7,9 @@
   "appFolders": [
     "Subscription Billing Community Patch"
   ],
-  "testFolders": [],
+  "testFolders": [
+    "Subscription Billing Community Patch.Test"
+  ],
   "bcptTestFolders": [],
   "deliverToAppSource": {
     "productId": "61ae29d7-c99c-4f0d-bb4a-a932416a0e72",
