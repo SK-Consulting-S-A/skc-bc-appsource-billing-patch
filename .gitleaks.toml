@@ -6,6 +6,7 @@ useDefault = true
 
 [[allowlists]]
 description = "Application Insights connection strings in app.json are telemetry ingestion keys that ship inside the .app; vendored BCQuality manifest holds file content hashes"
+regexTarget = "line"
 regexes = [
   '''InstrumentationKey=[0-9a-fA-F-]{36}''',
 ]
