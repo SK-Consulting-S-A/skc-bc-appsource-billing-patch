@@ -1,0 +1,14 @@
+# Gitleaks config: default rules plus allowlist for known non-secrets.
+title = "skc-bc-appsource-billing-patch gitleaks config"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Application Insights connection strings in app.json are telemetry ingestion keys that ship inside the .app; vendored BCQuality manifest holds file content hashes"
+regexes = [
+  '''InstrumentationKey=[0-9a-fA-F-]{36}''',
+]
+paths = [
+  '''\.github/skills/bcquality-code-review/\.deployment-manifest\.json''',
+]
