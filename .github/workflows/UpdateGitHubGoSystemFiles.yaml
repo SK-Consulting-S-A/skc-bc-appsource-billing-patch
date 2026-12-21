@@ -43,6 +43,8 @@ on:
         type: string
         required: false
         default: ''
+  schedule:
+    - cron: '30 0 * * 0'
 
 permissions:
   actions: read
